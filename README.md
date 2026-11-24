@@ -119,6 +119,15 @@ slack search -no-header -c permalink 'キーワード' | head -20
 slack channels -json | jq -r '.[] | select(.is_private) | .name'
 ```
 
+bot の発言は、本文を blocks（見出し・箇条書きなどの部品）に入れ、API の `text` には通知用の要約しか入れないことがある。
+そのため bot の発言（`bot_id` があるもの）は blocks を平文に組み立て、TSV の `text` 列にはそちらを出す。
+`-json` では API の `text` をそのまま残し、組み立てた本文を `blocks_text` に入れる（人の発言には付かない）。
+画面に出る本文を読むなら `.blocks_text // .text`。
+
+```sh
+slack thread -json C0123456789 1725000000.123456 | jq -r '.[] | .blocks_text // .text'
+```
+
 検索クエリは Slack の検索構文をそのまま透過する（`in:` / `from:` / `before:` / `after:` / `has:` など）。
 `-in` / `-from` は `in:#channel` / `from:@user` を付けるショートカット。
 

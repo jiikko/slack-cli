@@ -45,7 +45,7 @@ const threadHelp = `slack thread - スレッドの返信を取得する（conver
 
 例:
   slack thread '#general' 1725000000.123456
-  slack thread -json C0123456789 1725000000.123456 | jq -r '.[].text'
+  slack thread -json C0123456789 1725000000.123456 | jq -r '.[] | .blocks_text // .text'
 ` + commonOptionsHelp + commonTailHelp
 
 func cmdHistory(args []string) error {

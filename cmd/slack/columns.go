@@ -33,7 +33,7 @@ var messageColumns = output.NewRegistry[slack.Message](
 			}
 			return m.BotID
 		}},
-		"text":      {Header: "本文", Value: func(m slack.Message) string { return m.Text }},
+		"text":      {Header: "本文", Value: func(m slack.Message) string { return m.FullText() }},
 		"permalink": {Header: "permalink", Value: func(m slack.Message) string { return m.Perma }},
 	},
 )

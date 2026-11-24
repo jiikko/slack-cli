@@ -42,17 +42,49 @@ type Message struct {
 	// ReplyCount / LatestReply は conversations.history がスレッドの親にだけ付ける。親が期間より古くても
 	// 返信が新しいスレッドを、replies を親ごとに呼ばずに見つけるのに使う。search と replies の応答には無いので
 	// omitempty にして、それらの -json の形を変えない。
-	ReplyCount  int            `json:"reply_count,omitempty"`
-	LatestReply string         `json:"latest_reply,omitempty"`
-	Text        string         `json:"text"`
-	Perma       string         `json:"permalink"`
-	Channel     MessageChannel `json:"channel"`
+	ReplyCount  int    `json:"reply_count,omitempty"`
+	LatestReply string `json:"latest_reply,omitempty"`
+	Text        string `json:"text"`
+	// BlocksText は bot の発言の blocks を平文に組み立てたもの（UnmarshalJSON が埋める）。
+	// bot は本文を blocks に入れ、text には通知用の要約しか入れないことがある（2026-11-24 実測:
+	// text は冒頭の 1 段落 161 字で、本文は header と rich_text の 20 ブロックにあった）。
+	// 人の発言の blocks は text と同じ中身なので組み立てない。text は API の値のまま残す
+	// （slack-bbs などが mrkdwn の text を読んでいる）。
+	BlocksText string         `json:"blocks_text,omitempty"`
+	Perma      string         `json:"permalink"`
+	Channel    MessageChannel `json:"channel"`
 	// ChannelID は history/replies のように channel が無いレスポンスで、
 	// 呼び出し側が引数のチャンネルを埋めるための欄。
 	//
 	// 🚨 json:"-" にしないこと。TSV の channel 列はここへフォールバックするのに、
 	// -json 出力だけチャンネルが落ちる（jq に流す用途で効く）。
 	ChannelID string `json:"channel_id,omitempty"`
+}
+
+// UnmarshalJSON は API の 1 件を読み、bot の発言なら blocks から BlocksText を組み立てる。
+// blocks そのものは持たない（-json の出力に載せると、全件の大きさが倍になる）。
+func (m *Message) UnmarshalJSON(b []byte) error {
+	type plain Message // UnmarshalJSON を持たない型にして、自分を再帰で呼ばないようにする
+	var v struct {
+		plain
+		Blocks json.RawMessage `json:"blocks"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*m = Message(v.plain)
+	if m.BotID != "" {
+		m.BlocksText = renderBlocks(v.Blocks)
+	}
+	return nil
+}
+
+// FullText は画面に出る本文を返す。bot の blocks があればそちら、無ければ text。
+func (m Message) FullText() string {
+	if m.BlocksText != "" {
+		return m.BlocksText
+	}
+	return m.Text
 }
 
 // MessageChannel は Message の channel 欄。
