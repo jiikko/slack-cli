@@ -11,7 +11,7 @@ import (
 // messageColumns は search / history / thread が共有するカラム定義。
 var messageColumns = output.NewRegistry[slack.Message](
 	"datetime,channel,user,text",
-	[]string{"ts", "datetime", "channel", "user", "text", "permalink"},
+	[]string{"ts", "datetime", "channel", "user", "text", "reactions", "permalink"},
 	map[string]output.Column[slack.Message]{
 		"ts":       {Header: "ts", Value: func(m slack.Message) string { return m.Ts }},
 		"datetime": {Header: "日時", Value: func(m slack.Message) string { return output.FormatTs(m.Ts) }},
@@ -34,6 +34,7 @@ var messageColumns = output.NewRegistry[slack.Message](
 			return m.BotID
 		}},
 		"text":      {Header: "本文", Value: func(m slack.Message) string { return m.FullText() }},
+		"reactions": {Header: "リアクション", Value: func(m slack.Message) string { return m.ReactionsText() }},
 		"permalink": {Header: "permalink", Value: func(m slack.Message) string { return m.Perma }},
 	},
 )

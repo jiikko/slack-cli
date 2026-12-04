@@ -3,6 +3,7 @@ package slack
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // envelope は Slack API の共通レスポンス枠。
@@ -50,15 +51,26 @@ type Message struct {
 	// text は冒頭の 1 段落 161 字で、本文は header と rich_text の 20 ブロックにあった）。
 	// 人の発言の blocks は text と同じ中身なので組み立てない。text は API の値のまま残す
 	// （slack-bbs などが mrkdwn の text を読んでいる）。
-	BlocksText string         `json:"blocks_text,omitempty"`
-	Perma      string         `json:"permalink"`
-	Channel    MessageChannel `json:"channel"`
+	BlocksText string `json:"blocks_text,omitempty"`
+	// Reactions は history と replies の応答にあり、search.messages の応答には無い（2026-12-04 実測: リアクションの
+	// 付いた発言が検索結果に出ても reactions は無かった）。omitempty にして、リアクションの無い発言と search の -json の形を変えない。
+	Reactions []Reaction     `json:"reactions,omitempty"`
+	Perma     string         `json:"permalink"`
+	Channel   MessageChannel `json:"channel"`
 	// ChannelID は history/replies のように channel が無いレスポンスで、
 	// 呼び出し側が引数のチャンネルを埋めるための欄。
 	//
 	// 🚨 json:"-" にしないこと。TSV の channel 列はここへフォールバックするのに、
 	// -json 出力だけチャンネルが落ちる（jq に流す用途で効く）。
 	ChannelID string `json:"channel_id,omitempty"`
+}
+
+// Reaction はメッセージに付いたリアクションの 1 種類。Users は押した人のユーザー ID で、人数は Count を読む
+// （Users の長さが Count と一致するとは限らない）。
+type Reaction struct {
+	Name  string   `json:"name"`
+	Count int      `json:"count"`
+	Users []string `json:"users,omitempty"`
 }
 
 // UnmarshalJSON は API の 1 件を読み、bot の発言なら blocks から BlocksText を組み立てる。
@@ -85,6 +97,16 @@ func (m Message) FullText() string {
 		return m.BlocksText
 	}
 	return m.Text
+}
+
+// ReactionsText は TSV の reactions 列に出す形（":name:x数" を空白でつなぐ）。
+// 区切りに × を使わない: 端末によって 1 桁にも 2 桁にもなる字で、幅で揃える道具とずれる。
+func (m Message) ReactionsText() string {
+	parts := make([]string, 0, len(m.Reactions))
+	for _, r := range m.Reactions {
+		parts = append(parts, fmt.Sprintf(":%s:x%d", r.Name, r.Count))
+	}
+	return strings.Join(parts, " ")
 }
 
 // MessageChannel は Message の channel 欄。

@@ -19,6 +19,7 @@ const historyHelp = `slack history - チャンネルのメッセージを取得�
   -oldest <ts>         この ts より新しいメッセージ
   -latest <ts>         この ts より古いメッセージ
   -c, -columns <list>  表示カラム。既定: datetime,channel,user,text
+                       ほかに ts / reactions（:絵文字の名前:x数）/ permalink を選べる
   -no-header           ヘッダ行を出さない
   -refresh             #name の解決にチャンネル一覧のキャッシュを使わない
   -json                JSON で出力
@@ -39,12 +40,14 @@ const threadHelp = `slack thread - スレッドの返信を取得する（conver
 オプション:
   -n <数>              取得件数（既定 200）。スレッドの先頭（古い順）から数える
   -c, -columns <list>  表示カラム。既定: datetime,channel,user,text
+                       ほかに ts / reactions（:絵文字の名前:x数）/ permalink を選べる
   -no-header           ヘッダ行を出さない
   -refresh             #name の解決にチャンネル一覧のキャッシュを使わない
   -json                JSON で出力
 
 例:
   slack thread '#general' 1725000000.123456
+  slack thread -c ts,user,reactions,text C0123456789 1725000000.123456
   slack thread -json C0123456789 1725000000.123456 | jq -r '.[] | .blocks_text // .text'
 ` + commonOptionsHelp + commonTailHelp
 

@@ -128,6 +128,16 @@ bot の発言は、本文を blocks（見出し・箇条書きなどの部品）
 slack thread -json C0123456789 1725000000.123456 | jq -r '.[] | .blocks_text // .text'
 ```
 
+リアクションは `history` と `thread` で取れる。TSV では `-c` に `reactions` を足すと `:絵文字の名前:x数` が並ぶ
+（指定しないときの列には入らない）。`-json` では `reactions` に、絵文字の名前（`name`）・数（`count`）・押した人のユーザー ID
+（`users`）が入る（リアクションの無い発言には欄が無い）。人数は `count` を読む（`users` の長さと一致するとは限らない）。
+`search` は Slack の検索 API がリアクションを返さないので、`search -c reactions` は使い方の誤り（終了コード 2）になる。
+
+```sh
+slack thread -c ts,user,reactions,text C0123456789 1725000000.123456
+slack thread -json C0123456789 1725000000.123456 | jq -c '.[] | select(.reactions) | {ts, reactions}'
+```
+
 検索クエリは Slack の検索構文をそのまま透過する（`in:` / `from:` / `before:` / `after:` / `has:` など）。
 `-in` / `-from` は `in:#channel` / `from:@user` を付けるショートカット。
 

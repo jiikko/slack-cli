@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -208,6 +209,55 @@ func TestHistoryKeepsThreadActivity(t *testing.T) {
 	}
 	if strings.Contains(string(plain), "reply_count") || strings.Contains(string(plain), "latest_reply") {
 		t.Errorf("返信の無い発言にスレッドの欄が出た: %s", plain)
+	}
+}
+
+// replies の応答のリアクション（名前・数・押した人）を -json に残し、リアクションの無い発言には欄を出さない。
+// bot の発言（blocks を組み立てる枝）でも落とさない。数は users の人数ではなく count を使う。
+// 応答の形は 2026-12-04 に conversations.replies で取ったものに合わせた（値は作ったもの）。
+func TestRepliesKeepsReactions(t *testing.T) {
+	rt := &recordingTransport{handle: func(method string, form url.Values) (int, string) {
+		return 200, `{"ok":true,"messages":[` +
+			`{"ts":"1725000000.000100","thread_ts":"1725000000.000100","text":"parent",` +
+			`"reactions":[{"name":"arigato","users":["U0AAA"],"count":1},{"name":"+1","users":["U0AAA","U0BBB"],"count":7},{"name":"eyes","count":3}]},` +
+			`{"ts":"1725000000.000200","thread_ts":"1725000000.000100","text":"reply"},` +
+			`{"ts":"1725000000.000300","thread_ts":"1725000000.000100","bot_id":"B0BOT","text":"要約",` +
+			`"blocks":[{"type":"header","text":{"type":"plain_text","text":"見出し"}}],"reactions":[{"name":"pray","users":["U0CCC"],"count":1}]}]}`
+	}}
+	c := newTestClient(t, rt)
+	msgs, err := c.Replies(context.Background(), "C0123456789", "1725000000.000100", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 3 {
+		t.Fatalf("件数: %d", len(msgs))
+	}
+	want := []Reaction{{Name: "arigato", Count: 1, Users: []string{"U0AAA"}}, {Name: "+1", Count: 7, Users: []string{"U0AAA", "U0BBB"}}, {Name: "eyes", Count: 3}}
+	if !reflect.DeepEqual(msgs[0].Reactions, want) {
+		t.Errorf("リアクション = %+v, want %+v", msgs[0].Reactions, want)
+	}
+	parent, err := json.Marshal(msgs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(parent), `"reactions":[{"name":"arigato","count":1,"users":["U0AAA"]},{"name":"+1","count":7,"users":["U0AAA","U0BBB"]},{"name":"eyes","count":3}]`) {
+		t.Errorf("-json のリアクションの形が違う: %s", parent)
+	}
+	if got := msgs[0].ReactionsText(); got != ":arigato:x1 :+1:x7 :eyes:x3" {
+		t.Errorf("ReactionsText = %q", got)
+	}
+	if want := []Reaction{{Name: "pray", Count: 1, Users: []string{"U0CCC"}}}; !reflect.DeepEqual(msgs[2].Reactions, want) || msgs[2].BlocksText == "" {
+		t.Errorf("bot の発言のリアクションか本文が落ちた: %+v", msgs[2])
+	}
+	reply, err := json.Marshal(msgs[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(reply), "reactions") {
+		t.Errorf("リアクションの無い発言に欄が出た: %s", reply)
+	}
+	if got := msgs[1].ReactionsText(); got != "" {
+		t.Errorf("リアクションの無い発言の ReactionsText = %q", got)
 	}
 }
 

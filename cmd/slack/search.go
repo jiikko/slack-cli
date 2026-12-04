@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jiikko/slack-cli/internal/config"
@@ -74,6 +75,12 @@ func cmdSearch(args []string) error {
 	cols, err := parseCols(messageColumns, columnsSpec)
 	if err != nil {
 		return err
+	}
+	// search.messages の応答には reactions が無い (2026-12-04 実測)。列を出すと、リアクションの付いた発言も
+	// 空になり「付いていない」と区別できないので、取れない列として断る。
+	if slices.Contains(cols, "reactions") {
+		return &config.UsageError{Msg: "エラー: search ではリアクションを取れない（Slack の検索 API が返さない）。\n" +
+			"リアクションは history か thread で -c に reactions を足して取る。例: slack thread -c ts,user,reactions <チャンネル> <thread_ts>"}
 	}
 
 	sess, err := openSession(cfg)

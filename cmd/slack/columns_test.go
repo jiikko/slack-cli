@@ -8,6 +8,45 @@ import (
 	"github.com/jiikko/slack-cli/internal/slack"
 )
 
+// TSV の reactions 列は ":name:x数" を並べ、リアクションの無い発言は空にする。数は users の人数ではなく count を出す。
+// 指定しないときの列には入れない。
+func TestReactionsColumn(t *testing.T) {
+	var msgs []slack.Message
+	in := `[
+	  {"user":"U1","ts":"1.0","text":"a","reactions":[{"name":"smiling_face_with_tear","users":["U2"],"count":1},{"name":"eyes","users":["U2","U3"],"count":5}]},
+	  {"user":"U1","ts":"2.0","text":"b"}
+	]`
+	if err := json.Unmarshal([]byte(in), &msgs); err != nil {
+		t.Fatal(err)
+	}
+	cols, err := parseCols(messageColumns, "ts,reactions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := messageColumns.Render(msgs, cols, false)
+	want := "1.0\t:smiling_face_with_tear:x1 :eyes:x5\n2.0\t\n"
+	if got != want {
+		t.Errorf("Render = %q, want %q", got, want)
+	}
+	if strings.Contains(messageColumns.Defaults(), "reactions") {
+		t.Errorf("指定しないときの列に reactions が入った: %s", messageColumns.Defaults())
+	}
+}
+
+// search で reactions 列を指定したら、空の列を出さずに使い方の誤り (rc=2) にする (search.messages はリアクションを返さない)。
+func TestSearchRejectsReactionsColumn(t *testing.T) {
+	err := cmdSearch([]string{"-c", "ts,reactions", "キーワード"})
+	if err == nil {
+		t.Fatal("search の reactions 列をエラーにしていない")
+	}
+	if got := exitCodeFor(err); got != 2 {
+		t.Errorf("終了コード %d（使い方エラー=2 であるべき）: %v", got, err)
+	}
+	if !strings.Contains(err.Error(), "search ではリアクションを取れない") {
+		t.Errorf("リアクションを断る案内になっていない: %v", err)
+	}
+}
+
 // TSV の text 列は、bot の発言なら blocks の本文を出す（text の要約ではなく）。
 func TestTextColumnShowsBotBlocks(t *testing.T) {
 	var msgs []slack.Message
