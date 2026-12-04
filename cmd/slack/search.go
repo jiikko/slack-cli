@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/jiikko/slack-cli/internal/config"
@@ -54,8 +53,8 @@ func cmdSearch(args []string) error {
 	registerCommon(fs, &cfg)
 	fs.IntVar(&count, "n", cfg.Count, "取得件数")
 	fs.IntVar(&page, "page", 1, "ページ番号")
-	fs.StringVar(&columnsSpec, "columns", messageColumns.Defaults(), "表示カラム（カンマ区切り）。指定可能: "+messageColumns.Available())
-	fs.StringVar(&columnsSpec, "c", messageColumns.Defaults(), "-columns の別名")
+	fs.StringVar(&columnsSpec, "columns", searchColumns.Defaults(), "表示カラム（カンマ区切り）。指定可能: "+searchColumns.Available())
+	fs.StringVar(&columnsSpec, "c", searchColumns.Defaults(), "-columns の別名")
 	fs.StringVar(&inChannel, "in", "", "チャンネル絞り込み（in:#channel を付与）")
 	fs.StringVar(&fromUser, "from", "", "投稿者絞り込み（from:@user を付与）")
 	fs.BoolVar(&noHeader, "no-header", false, "ヘッダ行を出力しない")
@@ -72,15 +71,14 @@ func cmdSearch(args []string) error {
 		return &config.UsageError{Msg: "エラー: 検索クエリを指定してください。\n使い方: slack search [オプション] <クエリ...>\n例:     slack search 'デプロイ 失敗'\n詳細:   slack search --help"}
 	}
 
-	cols, err := parseCols(messageColumns, columnsSpec)
+	cols, err := parseCols(searchColumns, columnsSpec)
 	if err != nil {
+		// history / thread なら選べる列 (searchColumns が除いた reactions) だけで落ちたなら、取れる場所を案内する。
+		if _, e := messageColumns.Parse(columnsSpec); e == nil {
+			return &config.UsageError{Msg: "エラー: search ではリアクションを取れない（Slack の検索 API が返さない）。\n" +
+				"リアクションは history か thread で -c に reactions を足して取る。例: slack thread -c ts,user,reactions <チャンネル> <thread_ts>"}
+		}
 		return err
-	}
-	// search.messages の応答には reactions が無い (2026-12-04 実測)。列を出すと、リアクションの付いた発言も
-	// 空になり「付いていない」と区別できないので、取れない列として断る。
-	if slices.Contains(cols, "reactions") {
-		return &config.UsageError{Msg: "エラー: search ではリアクションを取れない（Slack の検索 API が返さない）。\n" +
-			"リアクションは history か thread で -c に reactions を足して取る。例: slack thread -c ts,user,reactions <チャンネル> <thread_ts>"}
 	}
 
 	sess, err := openSession(cfg)
@@ -99,7 +97,7 @@ func cmdSearch(args []string) error {
 		fmt.Fprintln(os.Stderr, "0 件")
 		return nil
 	}
-	fmt.Print(messageColumns.Render(res.Matches, cols, !noHeader))
+	fmt.Print(searchColumns.Render(res.Matches, cols, !noHeader))
 	if res.Pages > 1 {
 		fmt.Fprintf(os.Stderr, "(全 %d 件 / %d ページ中 %d ページ目。-page で切り替え)\n", res.Total, res.Pages, res.Page)
 	}

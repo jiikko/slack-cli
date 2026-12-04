@@ -33,7 +33,7 @@ func TestReactionsColumn(t *testing.T) {
 	}
 }
 
-// search で reactions 列を指定したら、空の列を出さずに使い方の誤り (rc=2) にする (search.messages はリアクションを返さない)。
+// search で reactions 列を指定したら、空の列を出さずに使い方エラー (rc=2) にする (search.messages はリアクションを返さない)。
 func TestSearchRejectsReactionsColumn(t *testing.T) {
 	err := cmdSearch([]string{"-c", "ts,reactions", "キーワード"})
 	if err == nil {
@@ -44,6 +44,26 @@ func TestSearchRejectsReactionsColumn(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "search ではリアクションを取れない") {
 		t.Errorf("リアクションを断る案内になっていない: %v", err)
+	}
+}
+
+// search でカラム名を誤ったときの「指定可能」に、search で断る reactions を出さない。-c を省いたときの列は search でも通る。
+func TestSearchColumnsOmitReactions(t *testing.T) {
+	err := cmdSearch([]string{"-c", "ts,nosuch", "キーワード"})
+	if err == nil || exitCodeFor(err) != 2 {
+		t.Fatalf("不明なカラムを使い方エラーにしていない: %v", err)
+	}
+	if !strings.Contains(err.Error(), "不明なカラム") || !strings.Contains(err.Error(), "permalink") {
+		t.Errorf("指定可能なカラムを案内していない: %v", err)
+	}
+	if strings.Contains(err.Error(), "reactions") {
+		t.Errorf("search の指定可能に reactions が出た: %v", err)
+	}
+	if _, err := searchColumns.Parse(""); err != nil {
+		t.Errorf("-c を省いたときの列を search で解析できない: %v", err)
+	}
+	if _, err := messageColumns.Parse("reactions"); err != nil {
+		t.Errorf("history / thread で reactions を選べなくなった: %v", err)
 	}
 }
 

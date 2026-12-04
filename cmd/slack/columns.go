@@ -39,6 +39,10 @@ var messageColumns = output.NewRegistry[slack.Message](
 	},
 )
 
+// searchColumns は search で選べるカラム。search.messages の応答には reactions が無い (2026-12-04 実測: リアクションの
+// 付いた発言が検索結果に出ても reactions は無かった) ので除く。列を出すと、付いている発言も空になり「付いていない」と区別できない。
+var searchColumns = messageColumns.Without("reactions")
+
 // channelColumns は channels のカラム定義。
 var channelColumns = output.NewRegistry[slack.Channel](
 	"id,name,is_private,num_members,topic",

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,23 @@ func (r *Registry[T]) Available() string {
 	}
 	sort.Strings(names)
 	return strings.Join(names, ", ")
+}
+
+// Without は names のカラムを選べなくした定義を返す。names を Defaults に含めない（含めると -c を省いたときに Parse が失敗する）。
+func (r *Registry[T]) Without(names ...string) *Registry[T] {
+	cols := make(map[string]Column[T], len(r.cols))
+	for n, c := range r.cols {
+		if !slices.Contains(names, n) {
+			cols[n] = c
+		}
+	}
+	order := make([]string, 0, len(r.order))
+	for _, n := range r.order {
+		if !slices.Contains(names, n) {
+			order = append(order, n)
+		}
+	}
+	return &Registry[T]{cols: cols, order: order, defaults: r.defaults}
 }
 
 // Parse は "ts,channel,text" のような指定を検証して展開する。
