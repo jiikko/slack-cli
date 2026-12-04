@@ -8,7 +8,7 @@ import (
 	"github.com/jiikko/slack-cli/internal/slack"
 )
 
-// messageColumns は search / history / thread が共有するカラム定義。
+// messageColumns は history / thread のカラム定義。search はここから reactions を除いた searchColumns を使う。
 var messageColumns = output.NewRegistry[slack.Message](
 	"datetime,channel,user,text",
 	[]string{"ts", "datetime", "channel", "user", "text", "reactions", "permalink"},
