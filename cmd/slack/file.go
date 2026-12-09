@@ -208,7 +208,7 @@ func isTerminalInfo(st, null os.FileInfo) bool {
 // 別のプロセスが作ったファイルを消す。Link は target があれば失敗する。
 //
 // Ctrl-C などのシグナルは main の auth.InstallCleanupOnSignal に任せ、一時ファイル（.slack-file-<ID>-*.part）は残る。
-// 自前でシグナルを受けて消す形は採らなかった（敵対レビュー 2 周目）: ライブラリの後片付けを外す間は、後片付けの最中に Chrome の一時コピーを
+// 自前でシグナルを受けて消す形は採らない（issue 008 の敵対的レビュー 2 周目）: ライブラリの後片付けを外す間は、後片付けの最中に Chrome の一時コピーを
 // 作る経路を止める守り（chromecookie の Workspace.shutdownCleanups が立てる closing）が効かず、外す・戻す間にシグナルを落とす窓もできる。
 // 後片付けの一覧に任意のファイルを登録できるようになれば、そこへ載せる形で再評価する。
 func downloadToPath(target, id string, download func(io.Writer) error) error {
