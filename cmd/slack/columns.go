@@ -11,7 +11,7 @@ import (
 // messageColumns は history / thread のカラム定義。search はここから reactions を除いた searchColumns を使う。
 var messageColumns = output.NewRegistry[slack.Message](
 	"datetime,channel,user,text",
-	[]string{"ts", "datetime", "channel", "user", "text", "reactions", "permalink"},
+	[]string{"ts", "datetime", "channel", "user", "text", "reactions", "files", "permalink"},
 	map[string]output.Column[slack.Message]{
 		"ts":       {Header: "ts", Value: func(m slack.Message) string { return m.Ts }},
 		"datetime": {Header: "日時", Value: func(m slack.Message) string { return output.FormatTs(m.Ts) }},
@@ -35,6 +35,7 @@ var messageColumns = output.NewRegistry[slack.Message](
 		}},
 		"text":      {Header: "本文", Value: func(m slack.Message) string { return m.FullText() }},
 		"reactions": {Header: "リアクション", Value: func(m slack.Message) string { return m.ReactionsText() }},
+		"files":     {Header: "添付", Value: func(m slack.Message) string { return m.FilesText() }},
 		"permalink": {Header: "permalink", Value: func(m slack.Message) string { return m.Perma }},
 	},
 )

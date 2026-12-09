@@ -27,7 +27,10 @@ const maxResponseBytes = 32 * 1024 * 1024
 
 // Client は https://<workspace>.slack.com/api/ だけを叩くクライアント。
 type Client struct {
-	http      *http.Client
+	http *http.Client
+	// fileHTTP は files.slack.com からファイルを落とす用（fetchFile だけが使う）。作り方とリダイレクトの拒否は http と同じ
+	// newHTTPClient で、違うのは時間の上限だけ（大きなファイルは 30 秒で落としきれない）。
+	fileHTTP  *http.Client
 	workspace string       // acme
 	host      string       // acme.slack.com
 	token     string       // xoxc-…
@@ -40,10 +43,16 @@ type Client struct {
 // Option は Client の組み立てオプション（テストでの差し替え用）。
 type Option func(*Client)
 
-// WithHTTPClient は HTTP クライアントを差し替える。
+// WithHTTPClient は HTTP クライアントを差し替える（API 用とファイル用の両方）。
 func WithHTTPClient(h *http.Client) Option {
-	return func(c *Client) { c.http = h }
+	return func(c *Client) { c.http, c.fileHTTP = h, h }
 }
+
+// apiTimeout は API の 1 回の呼び出しの上限。fileTimeout はファイル 1 つを落とす上限（本文の読み取りを含む）。
+const (
+	apiTimeout  = 30 * time.Second
+	fileTimeout = 30 * time.Minute
+)
 
 // newHTTPClient は資格情報を持ち越さないクライアントを作る。
 //
@@ -52,9 +61,9 @@ func WithHTTPClient(h *http.Client) Option {
 // 剥がれない**（stdlib はホスト名しか比較せず scheme を見ない）。
 // ここでは追う理由が無いので、リダイレクトは一切追わずにエラーにする
 // （= ワークスペース限定を 3xx で迂回されない）。
-func newHTTPClient() *http.Client {
+func newHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
-		Timeout: 30 * time.Second,
+		Timeout: timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return fmt.Errorf("API がリダイレクト（%s）を返しました。資格情報を送らずに中止します", req.URL.Redacted())
 		},
@@ -77,7 +86,8 @@ func New(workspace, token, cookie string, opts ...Option) (*Client, error) {
 		return nil, err
 	}
 	c := &Client{
-		http:      newHTTPClient(),
+		http:      newHTTPClient(apiTimeout),
+		fileHTTP:  newHTTPClient(fileTimeout),
 		workspace: ws,
 		host:      ws + ".slack.com",
 		token:     token,
@@ -289,4 +299,74 @@ func pageState(raw json.RawMessage) (cursor string, hasMore bool) {
 		return "", false
 	}
 	return strings.TrimSpace(env.ResponseMetadata.NextCursor), env.HasMore
+}
+
+// filesHost はファイルを落とす接続先。ワークスペースのホストで頼むとここへリダイレクトされる（2026-12-09 実測）ので、
+// ファイルに限ってこのホストへ d cookie を送る（README「安全のための制約」1.）。
+const filesHost = "files.slack.com"
+
+// FileLoginPageError は、ファイルを頼んだのに HTML（ログインページなど）が返ったことを表す。
+type FileLoginPageError struct{}
+
+func (e *FileLoginPageError) Error() string {
+	return "ファイルの代わりに HTML の応答を受け取りました。Chrome で再ログインしてから試してください"
+}
+
+// fetchFile は files.slack.com から 1 つのファイルを落として w に書く。**do の次の、HTTP リクエストを発行する 2 つ目の場所**。
+//
+// 🚨 ここを増やさないこと（wiring_test.go が do とこの関数の 2 か所に固定している）。URL は fileDownloadURL で照合したものだけを受ける。
+// 書き始めるのは、ステータス・Content-Type・Content-Length を確かめた後（w が stdout のとき、誤った応答を 1 バイトも流さない）。
+// 書いたバイト数が want と違えば失敗にする（途中で切れた・余分に来た応答を成功にしない）。
+func (c *Client) fetchFile(ctx context.Context, u *url.URL, cookie string, want int64, wantHTML bool, w io.Writer) error {
+	if err := validateCookieValue(cookie); err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return err
+	}
+	// 最後の砦: 送信直前に接続先を確認する。
+	if req.URL.Scheme != "https" || req.URL.Host != filesHost {
+		return fmt.Errorf("接続先が %s と異なります: %s", filesHost, req.URL.Redacted())
+	}
+	// トークンは送らない（d cookie だけで取れる。2026-12-09 実測）。
+	req.Header.Set("Cookie", "d="+cookie)
+	req.Header.Set("User-Agent", userAgent)
+
+	resp, err := c.fileHTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("ファイルの取得に失敗（%s）: %w", req.URL.Redacted(), err)
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return &APIError{Method: "files.slack.com", Code: "invalid_auth"}
+	case http.StatusNotFound:
+		return fmt.Errorf("ファイルが見つかりません（%s）", req.URL.Redacted())
+	case http.StatusTooManyRequests:
+		return newRateLimitError("files.slack.com", resp.Header.Get("Retry-After"))
+	default:
+		return fmt.Errorf("予期しないステータス %d（ファイルの取得）", resp.StatusCode)
+	}
+	if !wantHTML && strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type"))), "text/html") {
+		return &FileLoginPageError{}
+	}
+	// 圧縮されていない応答は、書く前に大きさで食い違いを見つけられる（圧縮されていれば Go が展開し、ContentLength は -1）。
+	if resp.ContentLength >= 0 && resp.ContentLength != want {
+		return fmt.Errorf("ファイルの大きさが files.info と食い違います（応答 %d バイト・files.info %d バイト）", resp.ContentLength, want)
+	}
+
+	n, err := io.Copy(w, io.LimitReader(resp.Body, want+1))
+	if err != nil {
+		return fmt.Errorf("ファイルの書き出しに失敗（%d バイト書いた後）: %w", n, err)
+	}
+	if n > want {
+		return fmt.Errorf("ファイルが files.info の大きさ（%d バイト）より大きい応答を受け取りました", want)
+	}
+	if n < want {
+		return fmt.Errorf("ファイルが途中で切れました（%d バイト中 %d バイト）", want, n)
+	}
+	return nil
 }

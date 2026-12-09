@@ -34,6 +34,7 @@ var (
 	MethodUsersLookupByEmail   = Method{"users.lookupByEmail"}
 	MethodTeamInfo             = Method{"team.info"}
 	MethodEmojiList            = Method{"emoji.list"}
+	MethodFilesInfo            = Method{"files.info"}
 )
 
 // allowedMethods は②（実行時ガード）が参照する集合。
@@ -53,6 +54,7 @@ var allowedMethods = map[string]bool{
 	"users.lookupByEmail":   true,
 	"team.info":             true,
 	"emoji.list":            true,
+	"files.info":            true,
 }
 
 // isAllowed は送信直前の実行時ガード。

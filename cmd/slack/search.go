@@ -33,6 +33,7 @@ const searchHelp = `slack search - メッセージを検索する（search.messa
   channel     #チャンネル名
   user        表示名（無ければユーザー ID）
   text        本文（bot の発言は blocks から組み立てた本文。改行・タブは空白に潰す）
+  files       添付ファイル（名前 (ファイルID)。ファイルは slack file <ファイルID> で落とせる）
   permalink   メッセージへのリンク
 
 例:

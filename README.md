@@ -104,6 +104,7 @@ workspace: other
 | `slack channels` | チャンネル一覧 | `conversations.list` |
 | `slack history <channel>` | チャンネルのメッセージ | `conversations.history` |
 | `slack thread <channel> <ts>` | スレッドの返信 | `conversations.replies` |
+| `slack file <ファイルID>` | 添付ファイルを落とす | `files.info`（+ `files.slack.com` から取得） |
 | `slack users` | ユーザー一覧 | `users.list` |
 | `slack whoami` | 接続中のユーザー/ワークスペース | `auth.test` |
 | `slack config` / `slack setup` | 設定 | （通信なし / 確認の 1 回のみ） |
@@ -136,6 +137,23 @@ slack thread -json C0123456789 1725000000.123456 | jq -r '.[] | .blocks_text // 
 ```sh
 slack thread -c ts,user,reactions,text C0123456789 1725000000.123456
 slack thread -json C0123456789 1725000000.123456 | jq -c '.[] | select(.reactions) | {ts, reactions}'
+```
+
+添付ファイルは `history` / `thread` / `search` で取れる。TSV では `-c` に `files` を足すと `名前 (ファイルID)` が並ぶ
+（指定しないときの列には入らない）。`-json` では `files` に、ID・名前・種類・大きさ・`mode`・URL などが入る（添付の無い発言には欄が無い）。
+ファイルそのものは `slack file <ファイルID>` で落とす。
+
+- `-o` を付けないと、カレントディレクトリに `ファイルID.拡張子` の名前で書く。Slack で付いた名前は他の人が付けたもので、
+  そのままは使わない（`CLAUDE.md` のような、別の道具が読みに来る名前にもできるため）。元の名前は stderr に出る
+- `-o <パス>` で書き出す先を、`-o <ディレクトリ>` でその中に書くことを、`-o -` で stdout に書くことを指定する（stdout が端末なら止める）
+- 既にあるファイルは上書きしない。一時ファイルに書き、大きさが `files.info` の `size` と一致したときだけ名前を付ける
+  （ハードリンクで付けるので、FAT・exFAT などハードリンクを作れない場所には書けない）。書いたファイルの権限は 0600
+- 落とせるのは Slack に置かれたファイル（`mode` が `hosted`）だけ
+
+```sh
+slack thread -c ts,user,files C0123456789 1725000000.123456
+slack file F0123456789
+slack file -o - F0123456789 | file -
 ```
 
 検索クエリは Slack の検索構文をそのまま透過する（`in:` / `from:` / `before:` / `after:` / `has:` など）。
@@ -184,6 +202,12 @@ Slack の内部 API を叩くには 2 つの資格情報が要る。どちらも
    その workspace と一致したものだけを採用し、一致しなければ停止する。
    `-token` で明示指定したトークンも同じ検証を通る（フラグ 1 つで無効化できない）。
    リダイレクトは一切追わない。
+   **例外はファイルの取得（`slack file`）だけ**で、`https://files.slack.com` に `d` cookie を送る（ワークスペースのホストで
+   ファイルを頼むと files.slack.com へリダイレクトされるため）。送るのは cookie だけでトークンは送らない。URL は利用者から受け取らず、
+   `files.info` が返した `url_private_download` のうち、パスが `/files-pri/<auth.test の team_id>-<指定したファイル ID>/` で始まるものだけを使う
+   （`d` cookie はブラウザでサインインしている全ワークスペースで共有されるので、ワークスペースの限定はこのチーム ID の照合が担う）。
+   cookie は files.slack.com 宛てで選び直す（ブラウザが files.slack.com に送る cookie と同じものを送る）。
+   Slack Connect で他の組織が共有したファイルは、URL のチーム ID が違うはずなので落とせない（未確認）。
    「設定した workspace」にはローカル設定（`.slack-cli.yml`）も含まれる。clone した repo などに置かれた
    `.slack-cli.yml` で、読む対象のワークスペースや使う Chrome プロファイルは変わりうる（接続先が
    `*.slack.com` の外へ出ることはない）。通知は stderr の 1 行だけで、ディレクトリを信頼するかの確認は無い。
@@ -198,6 +222,8 @@ Slack の内部 API を叩くには 2 つの資格情報が要る。どちらも
    作業領域（とその親）がシンボリックリンク・他人の所有・group / other に権限がある状態なら使わずに止める。
    ディスクに残すのは、設定ファイル・自動検出したプロファイル名・チャンネル一覧のキャッシュ（プライベートチャンネルの名前と
    トピックを含む。`~/.config/slack-cli/cache/`、0600）だけで、cookie / トークンは入れない。
+   `slack file` は落としている間、書き出す先と同じディレクトリに一時ファイル（`.slack-file-<ID>-*.part`）を置き、
+   失敗したら消す。Ctrl-C などのシグナルで止めたときは残るので、手で消す（シグナルの後片付けは Chrome の一時コピーだけを対象にする）。
 4. **TSV の無害化** — メッセージ本文のタブ・改行は空白に潰し、制御文字（ESC 等）は落とす。
 
 いずれもテストで固定してあり、それぞれの防御を外す変異を当てて赤くなることを確認している。

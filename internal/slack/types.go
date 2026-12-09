@@ -54,9 +54,12 @@ type Message struct {
 	BlocksText string `json:"blocks_text,omitempty"`
 	// Reactions は history と replies の応答にあり、search.messages の応答には無い（2026-12-04 実測: リアクションの
 	// 付いた発言が検索結果に出ても reactions は無かった）。omitempty にして、リアクションの無い発言と search の -json の形を変えない。
-	Reactions []Reaction     `json:"reactions,omitempty"`
-	Perma     string         `json:"permalink"`
-	Channel   MessageChannel `json:"channel"`
+	Reactions []Reaction `json:"reactions,omitempty"`
+	// Files は添付ファイル。history・replies・search.messages のどの応答にもある（2026-12-09 実測）。
+	// omitempty にして、添付の無い発言の -json の形を変えない。
+	Files   []File         `json:"files,omitempty"`
+	Perma   string         `json:"permalink"`
+	Channel MessageChannel `json:"channel"`
 	// ChannelID は history/replies のように channel が無いレスポンスで、
 	// 呼び出し側が引数のチャンネルを埋めるための欄。
 	//
@@ -97,6 +100,38 @@ func (m Message) FullText() string {
 		return m.BlocksText
 	}
 	return m.Text
+}
+
+// File は発言に付いた添付ファイル、または files.info の file。
+//
+// URL を持たないもの（mode が external・tombstone・hidden_by_limit）があるので、URL の欄は omitempty にする。
+// 落とせるのは mode が hosted のものだけ（file.go）。
+type File struct {
+	ID         string `json:"id"`
+	Name       string `json:"name,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Mimetype   string `json:"mimetype,omitempty"`
+	Filetype   string `json:"filetype,omitempty"`
+	PrettyType string `json:"pretty_type,omitempty"`
+	// Size は欄が無いときに nil（0 バイトのファイルと分ける。大きさの照合で、欄の無い応答を 0 バイトとして成功にしない）
+	Size               *int64 `json:"size,omitempty"`
+	Mode               string `json:"mode,omitempty"`
+	URLPrivate         string `json:"url_private,omitempty"`
+	URLPrivateDownload string `json:"url_private_download,omitempty"`
+	Permalink          string `json:"permalink,omitempty"`
+}
+
+// FilesText は TSV の files 列に出す形（"名前 (ID)" を ", " でつなぐ）。ID は slack file に渡す値。
+func (m Message) FilesText() string {
+	parts := make([]string, 0, len(m.Files))
+	for _, f := range m.Files {
+		name := f.Name
+		if name == "" {
+			name = f.Title
+		}
+		parts = append(parts, fmt.Sprintf("%s (%s)", name, f.ID))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // ReactionsText は TSV の reactions 列に出す形（":name:x数" を空白でつなぐ）。

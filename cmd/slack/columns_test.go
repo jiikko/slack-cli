@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jiikko/slack-cli/internal/output"
 	"github.com/jiikko/slack-cli/internal/slack"
 )
 
@@ -90,5 +91,32 @@ func TestTextColumnShowsBotBlocks(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("%d 行目 = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// TSV の files 列は "名前 (ID)" を ", " でつなぎ、名前が無ければ title を使う。添付の無い発言は空にする。
+// 指定しないときの列には入れない。search でも選べる（search.messages の応答にも files がある）。
+func TestFilesColumn(t *testing.T) {
+	var msgs []slack.Message
+	in := `[
+	  {"user":"U1","ts":"1.0","text":"a","files":[{"id":"F1","name":"資料.pptx","title":"資料"},{"id":"F2","title":"画像"}]},
+	  {"user":"U1","ts":"2.0","text":"b"}
+	]`
+	if err := json.Unmarshal([]byte(in), &msgs); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*output.Registry[slack.Message]{messageColumns, searchColumns} {
+		cols, err := parseCols(r, "ts,files")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := r.Render(msgs, cols, false)
+		want := "1.0\t資料.pptx (F1), 画像 (F2)\n2.0\t\n"
+		if got != want {
+			t.Errorf("Render = %q, want %q", got, want)
+		}
+	}
+	if strings.Contains(messageColumns.Defaults(), "files") {
+		t.Errorf("指定しないときの列に files が入った: %s", messageColumns.Defaults())
 	}
 }

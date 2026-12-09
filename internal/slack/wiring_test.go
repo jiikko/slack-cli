@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -95,9 +96,9 @@ func TestOnlyDoIssuesHTTPRequests(t *testing.T) {
 		"Do": true, "Post": true, "PostForm": true, "Get": true, "Head": true,
 		"NewRequest": true, "NewRequestWithContext": true,
 	}
-	allowedIn := map[string]string{ // 呼び出し名 -> 許される関数名
-		"Do":                    "do",
-		"NewRequestWithContext": "do",
+	allowedIn := map[string][]string{ // 呼び出し名 -> 許される関数名（API は do、ファイルは fetchFile）
+		"Do":                    {"do", "fetchFile"},
+		"NewRequestWithContext": {"do", "fetchFile"},
 	}
 
 	found := map[string]int{}
@@ -112,25 +113,32 @@ func TestOnlyDoIssuesHTTPRequests(t *testing.T) {
 				return true
 			}
 			switch exprStr(sel.X) {
-			case "http", "c.http":
+			case "http", "c.http", "c.fileHTTP":
 			default:
 				return true // net/http とも Client の HTTP クライアントとも無関係
 			}
 			fn := enclosingFunc(f, call.Pos())
 			found[sel.Sel.Name]++
-			if want, ok := allowedIn[sel.Sel.Name]; !ok || fn != want || name != "client.go" {
-				t.Errorf("HTTP リクエストの発行が do() の外にある: %s の %s() で %s を呼んでいる", name, fn, sel.Sel.Name)
+			// Do の受け手は関数ごとに 1 つ: API（do）は c.http、ファイル（fetchFile）は c.fileHTTP。取り違えると、API の上限が 30 分になるか、
+			// 大きなファイルが 30 秒で切れる（WithHTTPClient は両方に同じ値を入れるので、ほかのテストでは見えない）。
+			if sel.Sel.Name == "Do" {
+				if want := map[string]string{"do": "c.http", "fetchFile": "c.fileHTTP"}[fn]; exprStr(sel.X) != want {
+					t.Errorf("%s() が %s.Do を呼んでいる（%s であるべき）", fn, exprStr(sel.X), want)
+				}
+			}
+			if want, ok := allowedIn[sel.Sel.Name]; !ok || !slices.Contains(want, fn) || name != "client.go" {
+				t.Errorf("HTTP リクエストの発行が do() / fetchFile() の外にある: %s の %s() で %s を呼んでいる", name, fn, sel.Sel.Name)
 			}
 			return true
 		})
 	}
 
 	// canary: 本走査が実際に何かを見ていること（抽出が空 = 違反 0 件 = 緑 を塞ぐ）。
-	if found["Do"] != 1 {
-		t.Errorf("http クライアントの Do 呼び出しが %d 件（1 件であるべき）。走査が壊れているか、経路が増えている", found["Do"])
+	if found["Do"] != 2 {
+		t.Errorf("http クライアントの Do 呼び出しが %d 件（do と fetchFile の 2 件であるべき）。走査が壊れているか、経路が増えている", found["Do"])
 	}
-	if found["NewRequestWithContext"] != 1 {
-		t.Errorf("リクエスト組み立てが %d 件（1 件であるべき）", found["NewRequestWithContext"])
+	if found["NewRequestWithContext"] != 2 {
+		t.Errorf("リクエスト組み立てが %d 件（2 件であるべき）", found["NewRequestWithContext"])
 	}
 }
 
@@ -160,5 +168,29 @@ func TestMethodLiteralsOnlyInMethodFile(t *testing.T) {
 	}
 	if count == 0 {
 		t.Error("Method リテラルが 1 つも見つからない（走査が壊れている）")
+	}
+}
+
+// *http.Client を作るのは newHTTPClient だけ（API 用もファイル用も）。リダイレクトの拒否を付け忘れたクライアントを作らせない。
+// 見るのは http.Client の複合リテラルだけ。new(http.Client)・var の宣言・http.DefaultClient は検出しない（ただし Do を呼ぶ関数の数は
+// TestOnlyDoIssuesHTTPRequests が別に数える）。
+func TestHTTPClientsOnlyFromNewHTTPClient(t *testing.T) {
+	files := parsePackage(t)
+	count := 0
+	for name, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.CompositeLit)
+			if !ok || exprStr(lit.Type) != "http.Client" {
+				return true
+			}
+			count++
+			if fn := enclosingFunc(f, lit.Pos()); name != "client.go" || fn != "newHTTPClient" {
+				t.Errorf("http.Client を newHTTPClient の外で作っている: %s の %s()", name, fn)
+			}
+			return true
+		})
+	}
+	if count != 1 {
+		t.Errorf("http.Client のリテラルが %d 件（newHTTPClient の 1 件であるべき）", count)
 	}
 }

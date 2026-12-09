@@ -89,7 +89,7 @@ func TestRequestShape(t *testing.T) {
 
 // リダイレクトは一切追わないこと（3xx でワークスペース限定を迂回されない）。
 func TestRedirectsAreRefused(t *testing.T) {
-	policy := newHTTPClient().CheckRedirect
+	policy := newHTTPClient(apiTimeout).CheckRedirect
 	if policy == nil {
 		t.Fatal("CheckRedirect が設定されていない（既定のまま追ってしまう）")
 	}
@@ -109,7 +109,7 @@ func TestRedirectsAreRefused(t *testing.T) {
 		_, _ = w.Write([]byte("ok"))
 	}))
 	defer srv.Close()
-	resp, err := newHTTPClient().Get(srv.URL + "/")
+	resp, err := newHTTPClient(apiTimeout).Get(srv.URL + "/")
 	if err == nil {
 		resp.Body.Close()
 		t.Error("リダイレクトが追われた")

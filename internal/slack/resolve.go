@@ -49,6 +49,8 @@ type Session struct {
 	Client  *Client
 	Profile string
 	Auth    *AuthTest
+	// creds はファイルを落とすときに files.slack.com 宛ての cookie を選び直すのに使う（file.go の DownloadFile）
+	creds Credentials
 }
 
 // Resolve は config から「対象ワークスペースに接続できるクライアント」を組み立てる。
@@ -138,7 +140,7 @@ func Resolve(ctx context.Context, cfg config.Config, creds Credentials, stderr i
 				if stderr != nil {
 					fmt.Fprintf(stderr, "→ workspace: %s (%s / %s)\n", ws, at.Team, at.User)
 				}
-				return &Session{Client: c, Profile: profile, Auth: at}, nil
+				return &Session{Client: c, Profile: profile, Auth: at, creds: creds}, nil
 			}
 			if domain != "" {
 				fi.seenElsewhere[domain] = at.Team

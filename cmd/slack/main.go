@@ -34,6 +34,7 @@ const topUsage = `slack - Slack ワークスペースを読む CLI（読み取�
   channels    チャンネルの一覧を出す
   history     チャンネルのメッセージを出す
   thread      スレッドの返信を出す
+  file        添付ファイルを落とす
   users       ユーザーの一覧を出す
   whoami      接続中のユーザーとワークスペースを出す
   config      設定ファイル（config.yml / .slack-cli.yml）を表示・編集する
@@ -93,6 +94,8 @@ func main() {
 		err = cmdHistory(args)
 	case "thread":
 		err = cmdThread(args)
+	case "file":
+		err = cmdFile(args)
 	case "users":
 		err = cmdUsers(args)
 	case "whoami", "auth-test":

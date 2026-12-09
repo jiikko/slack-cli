@@ -299,3 +299,68 @@ func TestHistoryFillsChannelID(t *testing.T) {
 		t.Errorf("スレッド側でチャンネルが埋まっていない: %+v", replies)
 	}
 }
+
+// replies と search の応答の添付ファイルを -json に残し、添付の無い発言には欄を出さない。bot の発言（blocks を組み立てる枝）でも落とさない。
+// 応答の形は 2026-12-09 に conversations.replies / search.messages で取ったものに合わせた（値は作ったもの。出さない欄も混ぜてある）。
+func TestMessagesKeepFiles(t *testing.T) {
+	const file = `{"id":"F0AAA","name":"資料.pptx","title":"資料","mimetype":"application/vnd.openxmlformats-officedocument.presentationml.presentation",` +
+		`"filetype":"pptx","pretty_type":"PowerPoint","size":40290237,"mode":"hosted","editable":false,"thumb_pdf":"https://files.slack.com/x",` +
+		`"url_private":"https://files.slack.com/files-pri/T0TEAM-F0AAA/x.pptx","url_private_download":"https://files.slack.com/files-pri/T0TEAM-F0AAA/download/x.pptx",` +
+		`"permalink":"https://acme.slack.com/files/U0AAA/F0AAA/x.pptx"}`
+	want := File{ID: "F0AAA", Name: "資料.pptx", Title: "資料", Mimetype: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+		Filetype: "pptx", PrettyType: "PowerPoint", Size: ptr(int64(40290237)), Mode: "hosted",
+		URLPrivate: "https://files.slack.com/files-pri/T0TEAM-F0AAA/x.pptx", URLPrivateDownload: "https://files.slack.com/files-pri/T0TEAM-F0AAA/download/x.pptx",
+		Permalink: "https://acme.slack.com/files/U0AAA/F0AAA/x.pptx"}
+	rt := &recordingTransport{handle: func(method string, form url.Values) (int, string) {
+		if method == "search.messages" {
+			return 200, `{"ok":true,"messages":{"total":1,"matches":[{"ts":"1725000000.000100","text":"s","upload":true,"files":[` + file + `]}],"paging":{"page":1,"pages":1}}}`
+		}
+		return 200, `{"ok":true,"messages":[` +
+			`{"ts":"1725000000.000100","text":"parent","upload":true,"files":[` + file + `,{"id":"F0GONE","mode":"tombstone"}]},` +
+			`{"ts":"1725000000.000200","text":"reply"},` +
+			`{"ts":"1725000000.000300","bot_id":"B0BOT","text":"要約","blocks":[{"type":"header","text":{"type":"plain_text","text":"見出し"}}],"files":[` + file + `]}]}`
+	}}
+	c := newTestClient(t, rt)
+	msgs, err := c.Replies(context.Background(), "C0123456789", "1725000000.000100", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 3 {
+		t.Fatalf("件数: %d", len(msgs))
+	}
+	if wantFiles := []File{want, {ID: "F0GONE", Mode: "tombstone"}}; !reflect.DeepEqual(msgs[0].Files, wantFiles) {
+		t.Errorf("添付 = %+v, want %+v", msgs[0].Files, wantFiles)
+	}
+	if !reflect.DeepEqual(msgs[2].Files, []File{want}) || msgs[2].BlocksText == "" {
+		t.Errorf("bot の発言の添付か本文が落ちた: %+v", msgs[2])
+	}
+	parent, err := json.Marshal(msgs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{`"url_private_download":"https://files.slack.com/files-pri/T0TEAM-F0AAA/download/x.pptx"`, `{"id":"F0GONE","mode":"tombstone"}`} {
+		if !strings.Contains(string(parent), s) {
+			t.Errorf("-json に %s が無い: %s", s, parent)
+		}
+	}
+	if strings.Contains(string(parent), "thumb_pdf") || strings.Contains(string(parent), "editable") {
+		t.Errorf("出さない欄が -json に出た: %s", parent)
+	}
+	reply, err := json.Marshal(msgs[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(reply), "files") {
+		t.Errorf("添付の無い発言に欄が出た: %s", reply)
+	}
+
+	res, err := c.Search(context.Background(), "q", 5, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Matches) != 1 || !reflect.DeepEqual(res.Matches[0].Files, []File{want}) {
+		t.Errorf("search の添付 = %+v", res.Matches)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
