@@ -10,7 +10,7 @@ import (
 // ScheduledMessage は予約投稿（Slack の「予約済み」に出る、その時刻に自分の名前で投稿されるメッセージ）の宛先 1 つ。
 //
 // 🚨 公開の chat.scheduledMessages.list は Chrome のログインのトークンでは not_allowed_token_type で断られる（2026-12-14 ubiregi で実測）。
-// ブラウザ版と同じ drafts.list（下書き・送信済みも返す）から、予約日時があり送信済みでも削除済みでもないものを選ぶ。
+// ブラウザの Slack と同じ drafts.list（下書き・送信済みも返す）から、予約日時があり送信済みでも削除済みでもないものを選ぶ。
 // drafts.list は Slack の公開ドキュメントに無い内部のメソッドで、形が変わりうる。
 type ScheduledMessage struct {
 	ID       string `json:"id"`

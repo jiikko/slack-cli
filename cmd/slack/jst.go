@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// jst は日時を読み書きする時間帯。端末の TZ に依らず日本時間で出す。
+// jst は日時を出す時間帯。端末の TZ に依らず日本時間で出す。
 var jst = time.FixedZone("JST", 9*60*60)
 
 var jaWeekdays = [...]string{"日", "月", "火", "水", "木", "金", "土"}
