@@ -1,14 +1,18 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
 
+// subcommandLine は root の help のサブコマンドの行（2 字下げの名前と説明）。
+var subcommandLine = regexp.MustCompile(`^  [a-z][a-z-]* {2,}\S`)
+
 // root の help は概要とサブコマンドの一覧だけにし、詳細（共通オプション・終了コード・安全のための制約）は各サブコマンドの help に置くこと。
 // root に詳細を書き足すと、サブコマンドの help と二重になって片方だけ直る。
 func TestTopUsageIsSummaryOnly(t *testing.T) {
-	for _, sub := range []string{"search", "channels", "history", "thread", "users", "whoami", "config", "setup", "help"} {
+	for _, sub := range []string{"search", "channels", "history", "thread", "file", "users", "scheduled-messages", "whoami", "config", "setup", "help"} {
 		if !strings.Contains(topUsage, "\n  "+sub+" ") {
 			t.Errorf("root の help にサブコマンド %q が無い", sub)
 		}
@@ -18,8 +22,15 @@ func TestTopUsageIsSummaryOnly(t *testing.T) {
 			t.Errorf("root の help に詳細 %q がある（各サブコマンドの help に置く）", detail)
 		}
 	}
-	if n := strings.Count(topUsage, "\n"); n > 20 {
-		t.Errorf("root の help が %d 行ある（概要だけにする）", n)
+	// サブコマンドの行は数えない（サブコマンドを足すたびに上限に当たらないように）。それ以外の説明の行が増えたら詳細の書き足しを疑う。
+	other := 0
+	for _, line := range strings.Split(topUsage, "\n") {
+		if !subcommandLine.MatchString(line) {
+			other++
+		}
+	}
+	if other > 10 {
+		t.Errorf("root の help にサブコマンド以外の行が %d 行ある（概要だけにする）", other)
 	}
 }
 
@@ -28,6 +39,7 @@ func TestSubcommandHelpsCarryCommonDetails(t *testing.T) {
 	for name, h := range map[string]string{
 		"search": searchHelp, "channels": channelsHelp, "history": historyHelp, "thread": threadHelp,
 		"users": usersHelp, "whoami": whoamiHelp, "setup": setupHelp,
+		"scheduled-messages": scheduledHelp,
 	} {
 		for _, want := range []string{"-workspace <name>", "-profile <name>", "-token <", "終了コード:", "安全のための制約:"} {
 			if !strings.Contains(h, want) {

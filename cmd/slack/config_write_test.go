@@ -314,6 +314,7 @@ func TestLocalConfigGuardsAreWired(t *testing.T) {
 	for file, fns := range map[string][]string{
 		"search.go": {"cmdSearch"}, "channels.go": {"cmdChannels"}, "history.go": {"cmdHistory", "cmdThread"},
 		"users.go": {"cmdUsers"}, "whoami.go": {"cmdWhoami"}, "setup.go": {"cmdSetup"}, "config_cmd.go": {"configInit"},
+		"scheduled_messages.go": {"cmdScheduledMessages"},
 	} {
 		for _, fn := range fns {
 			rules = append(rules, rule{file: file, fn: fn, guard: "parseArgs", mustGuard: true, before: "openSession"})

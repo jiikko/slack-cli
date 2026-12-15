@@ -106,6 +106,7 @@ workspace: other
 | `slack thread <channel> <ts>` | スレッドの返信 | `conversations.replies` |
 | `slack file <ファイルID>` | 添付ファイルを落とす | `files.info`（+ `files.slack.com` から取得） |
 | `slack users` | ユーザー一覧 | `users.list` |
+| `slack scheduled-messages` | 自分の予約投稿（「予約済み」）の一覧（読み取りだけ） | `drafts.list`（+ 宛先ごとに `conversations.info`） |
 | `slack whoami` | 接続中のユーザー/ワークスペース | `auth.test` |
 | `slack config` / `slack setup` | 設定 | （通信なし / 確認の 1 回のみ） |
 
@@ -154,6 +155,19 @@ slack thread -json C0123456789 1725000000.123456 | jq -c '.[] | select(.reaction
 slack thread -c ts,user,files C0123456789 1725000000.123456
 slack file F0123456789
 slack file -o - F0123456789 | file -
+```
+
+`slack scheduled-messages` は、Slack の「予約済み」に出る予約投稿（その時刻に自分の名前で投稿されるメッセージ）を、
+投稿される日時の古い順に日本時間で一覧する。宛先はチャンネル名か DM の相手で出す。登録と取り消しはしない（Slack の画面で行う）。
+
+- 公開の `chat.scheduledMessages.list` は、この CLI の認証（Chrome のログインのトークン）では断られる（`not_allowed_token_type`）。
+  そこで、ブラウザの Slack と同じ `drafts.list` から予約日時のあるものを選ぶ
+- `drafts.list` は公開ドキュメントに無いメソッドで、Slack 側の変更で読めなくなることがある
+- リマインダー（Slackbot が知らせるもの）は出ない
+
+```sh
+slack scheduled-messages
+slack scheduled-messages -match 定例 -c datetime,channel,thread,text
 ```
 
 検索クエリは Slack の検索構文をそのまま透過する（`in:` / `from:` / `before:` / `after:` / `has:` など）。

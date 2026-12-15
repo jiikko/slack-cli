@@ -30,16 +30,17 @@ const topUsage = `slack - Slack ワークスペースを読む CLI（読み取�
   Chrome にログイン済みの Slack のセッションを使い、設定した 1 つのワークスペースを検索・閲覧する。
 
 サブコマンド:
-  search      メッセージを検索する
-  channels    チャンネルの一覧を出す
-  history     チャンネルのメッセージを出す
-  thread      スレッドの返信を出す
-  file        添付ファイルを落とす
-  users       ユーザーの一覧を出す
-  whoami      接続中のユーザーとワークスペースを出す
-  config      設定ファイル（config.yml / .slack-cli.yml）を表示・編集する
-  setup       対話式で初期設定する（ワークスペース・Chrome のプロファイル）
-  help        このヘルプ
+  search              メッセージを検索する
+  channels            チャンネルの一覧を出す
+  history             チャンネルのメッセージを出す
+  thread              スレッドの返信を出す
+  file                添付ファイルを落とす
+  users               ユーザーの一覧を出す
+  scheduled-messages  自分の予約投稿（「予約済み」）を一覧する
+  whoami              接続中のユーザーとワークスペースを出す
+  config              設定ファイル（config.yml / .slack-cli.yml）を表示・編集する
+  setup               対話式で初期設定する（ワークスペース・Chrome のプロファイル）
+  help                このヘルプ
 
 各サブコマンドの詳細（オプション・終了コード・安全のための制約）:  slack <サブコマンド> --help
 はじめて使うとき:  slack setup
@@ -98,6 +99,8 @@ func main() {
 		err = cmdFile(args)
 	case "users":
 		err = cmdUsers(args)
+	case "scheduled-messages":
+		err = cmdScheduledMessages(args)
 	case "whoami", "auth-test":
 		err = cmdWhoami(args)
 	case "config":

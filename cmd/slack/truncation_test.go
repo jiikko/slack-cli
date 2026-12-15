@@ -73,10 +73,11 @@ func TestFinishListRendersThenReturnsAfter(t *testing.T) {
 // 意図的な迂回（別名の関数で包む等）は検出しない。
 func TestListCommandsHandleTruncation(t *testing.T) {
 	want := map[string]string{
-		"cmdHistory":  "history.go",
-		"cmdThread":   "history.go",
-		"cmdChannels": "channels.go",
-		"cmdUsers":    "users.go",
+		"cmdHistory":           "history.go",
+		"cmdThread":            "history.go",
+		"cmdChannels":          "channels.go",
+		"cmdUsers":             "users.go",
+		"cmdScheduledMessages": "scheduled_messages.go",
 	}
 	fset := token.NewFileSet()
 	for fn, file := range want {

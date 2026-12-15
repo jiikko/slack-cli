@@ -26,6 +26,7 @@ var specAllowed = []string{
 	"team.info",
 	"emoji.list",
 	"files.info",
+	"drafts.list",
 }
 
 // 仕様 §7.2 の禁止メソッド（副作用のあるもの）。allowlist に載っていてはいけない。

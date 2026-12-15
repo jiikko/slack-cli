@@ -35,6 +35,7 @@ var (
 	MethodTeamInfo             = Method{"team.info"}
 	MethodEmojiList            = Method{"emoji.list"}
 	MethodFilesInfo            = Method{"files.info"}
+	MethodDraftsList           = Method{"drafts.list"}
 )
 
 // allowedMethods は②（実行時ガード）が参照する集合。
@@ -55,6 +56,7 @@ var allowedMethods = map[string]bool{
 	"team.info":             true,
 	"emoji.list":            true,
 	"files.info":            true,
+	"drafts.list":           true,
 }
 
 // isAllowed は送信直前の実行時ガード。

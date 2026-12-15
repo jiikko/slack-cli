@@ -190,6 +190,9 @@ type Channel struct {
 	IsPrivate  bool   `json:"is_private"`
 	IsArchived bool   `json:"is_archived"`
 	IsMember   bool   `json:"is_member"`
+	// IsIM と User は DM（conversations.info の D…）のときだけ入る（相手のユーザー ID）
+	IsIM       bool   `json:"is_im,omitempty"`
+	User       string `json:"user,omitempty"`
 	NumMembers int    `json:"num_members"`
 	Topic      struct {
 		Value string `json:"value"`
