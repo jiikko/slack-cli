@@ -15,6 +15,8 @@ var messageColumns = output.NewRegistry[slack.Message](
 	map[string]output.Column[slack.Message]{
 		"ts":       {Header: "ts", Value: func(m slack.Message) string { return m.Ts }},
 		"datetime": {Header: "日時", Value: func(m slack.Message) string { return output.FormatTs(m.Ts) }},
+		// `#` を付ける規則は channelColumns の name 列・channelLabel（scheduled_messages.go）にもある。1 文字の前置きで、
+		// 名前が無いときの扱いは表示の文脈ごとに違うので、1 つの関数にまとめない（issue 010）。どれかの規則を変えるなら 3 か所を見る。
 		"channel": {Header: "チャンネル", Value: func(m slack.Message) string {
 			if m.Channel.Name != "" {
 				return "#" + m.Channel.Name
