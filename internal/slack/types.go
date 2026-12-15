@@ -52,6 +52,9 @@ type Message struct {
 	// 人の発言の blocks は text と同じ中身なので組み立てない。text は API の値のまま残す
 	// （slack-bbs などが mrkdwn の text を読んでいる）。
 	BlocksText string `json:"blocks_text,omitempty"`
+	// BlocksUnreadable は bot の発言の blocks を読めなかったこと（BlocksText は空で、FullText は text に戻る）。
+	// 読めたときは omitempty で欄を出さず、-json の形を変えない。
+	BlocksUnreadable bool `json:"blocks_unreadable,omitempty"`
 	// Reactions は history と replies の応答にあり、search.messages の応答には無い（2026-12-04 実測: リアクションの
 	// 付いた発言が検索結果に出ても reactions は無かった）。omitempty にして、リアクションの無い発言と search の -json の形を変えない。
 	Reactions []Reaction `json:"reactions,omitempty"`
@@ -89,7 +92,8 @@ func (m *Message) UnmarshalJSON(b []byte) error {
 	}
 	*m = Message(v.plain)
 	if m.BotID != "" {
-		m.BlocksText = renderBlocks(v.Blocks)
+		text, ok := renderBlocks(v.Blocks)
+		m.BlocksText, m.BlocksUnreadable = text, !ok
 	}
 	return nil
 }

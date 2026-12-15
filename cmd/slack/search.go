@@ -90,6 +90,7 @@ func cmdSearch(args []string) error {
 	if err != nil {
 		return err
 	}
+	warnUnreadableMessages(os.Stderr, res.Matches)
 
 	if cfg.JSON {
 		return printJSON(res.Matches)

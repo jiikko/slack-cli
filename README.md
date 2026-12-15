@@ -125,6 +125,7 @@ bot の発言は、本文を blocks（見出し・箇条書きなどの部品）
 そのため bot の発言（`bot_id` があるもの）は blocks を平文に組み立て、TSV の `text` 列にはそちらを出す。
 `-json` では API の `text` をそのまま残し、組み立てた本文を `blocks_text` に入れる（人の発言には付かない）。
 画面に出る本文を読むなら `.blocks_text // .text`。
+blocks の形が想定と違って読めなかった発言は、`text` で出し、stderr に件数の警告を出す（`-json` では `blocks_unreadable: true` が付く）。
 
 ```sh
 slack thread -json C0123456789 1725000000.123456 | jq -r '.[] | .blocks_text // .text'
@@ -164,6 +165,9 @@ slack file -o - F0123456789 | file -
   そこで、ブラウザの Slack と同じ `drafts.list` から予約日時のあるものを選ぶ
 - `drafts.list` は公開ドキュメントに無いメソッドで、Slack 側の変更で読めなくなることがある
 - リマインダー（Slackbot が知らせるもの）は出ない
+- 本文の列は、本文が空の予約を「（本文なし）」、blocks を読めなかった予約を「（本文を読めない）」と出す（読めなかったときは stderr にも件数の警告を出す）。
+  `-json` では `text` を空のまま、読めなかった予約にだけ `blocks_unreadable: true` を付ける。読めなかった予約は `-match` でも落とさない
+- 時刻を過ぎても送られていない予約があれば、その数を stderr に出す（表と `-json` の形は変えない。`-match` に関わらず、取れた予約の全部で数える）。本文が空の予約は送られず、時刻を過ぎても残ることがある
 
 ```sh
 slack scheduled-messages

@@ -55,15 +55,17 @@ func (b block) listStyle() string {
 
 // renderBlocks は blocks を、画面で読める平文に組み立てる。ブロックの間は改行でつなぐ。
 //
-// 読めない形（JSON として壊れている）は空文字を返し、呼び出し側は text だけを使う。
+// ok は blocks を []block として読めたか。読めない（配列でない・欄の型が違う）ときは ("", false) を返す。
+// 読めて本文が空のとき（("", true)。要素の無い rich_text だけの予約など。2026-12-15 実測）と区別するため、
+// 空文字だけで返さない（Slack の応答の形が変わったことが、空の本文に隠れる）。
 // 知らない種類のブロックは「[種類]」の印を残す（黙って落とすと、本文が欠けたことに気づけない）。
-func renderBlocks(raw json.RawMessage) string {
+func renderBlocks(raw json.RawMessage) (text string, ok bool) {
 	if len(raw) == 0 {
-		return ""
+		return "", true
 	}
 	var blocks []block
 	if err := json.Unmarshal(raw, &blocks); err != nil {
-		return ""
+		return "", false
 	}
 	parts := make([]string, 0, len(blocks))
 	for _, b := range blocks {
@@ -71,7 +73,7 @@ func renderBlocks(raw json.RawMessage) string {
 			parts = append(parts, s)
 		}
 	}
-	return strings.Join(parts, "\n")
+	return strings.Join(parts, "\n"), true
 }
 
 func renderBlock(b block) string {

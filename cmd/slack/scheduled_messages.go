@@ -26,11 +26,16 @@ const scheduledHelp = `slack scheduled-messages - 自分の予約投稿（Slack 
   drafts.list は Slack の公開ドキュメントに無いメソッドで、Slack 側の変更で読めなくなることがある。
 
 オプション:
-  -match <文字列>      本文に含む（大文字小文字を区別しない）ものだけ
+  -match <文字列>      本文に含む（大文字小文字を区別しない）ものだけ。本文を読めなかった予約は照合できないので残す
   -c, -columns <list>  表示カラム。指定しないとき: ` + scheduledDefaultColumns + `
                        ほかに id（予約の ID）・thread（スレッドへの返信なら親の ts）を選べる
   -no-header           ヘッダ行を出さない
-  -json                JSON で出力（time は UNIX 時刻、channel_name は宛先の表示名）
+  -json                JSON で出力（time は UNIX 時刻、channel_name は宛先の表示名。本文を読めなかった予約にだけ
+                       blocks_unreadable: true が付く）
+
+  本文が空の予約は「（本文なし）」、本文（blocks）を読めなかった予約は「（本文を読めない）」と出す。
+  時刻を過ぎても送られていない予約があれば、その数を stderr に出す（-match に関わらず、取れた予約の全部で数える。
+  本文が空の予約は送られずに残ることがある）。
 
 例:
   slack scheduled-messages
@@ -53,9 +58,26 @@ var scheduledColumns = output.NewRegistry[scheduledRow](
 		"datetime": {Header: "日時", Value: func(r scheduledRow) string { return formatJST(time.Unix(r.Time, 0)) }},
 		"channel":  {Header: "宛先", Value: func(r scheduledRow) string { return r.ChannelName }},
 		"thread":   {Header: "スレッド", Value: func(r scheduledRow) string { return r.ThreadTs }},
-		"text":     {Header: "本文", Value: func(r scheduledRow) string { return r.Text }},
+		"text":     {Header: "本文", Value: scheduledText},
 	},
 )
+
+// 本文の列の印。blocks を読めなかった予約と、本文が空の予約（添付だけ・デスクトップアプリが空で上書きした下書き。
+// 2026-12-15 実測）を、空の列のままにせず見分けられるようにする。-json では text を空のまま、blocks_unreadable で分ける。
+const (
+	textUnreadable = "（本文を読めない）"
+	textEmpty      = "（本文なし）"
+)
+
+func scheduledText(r scheduledRow) string {
+	switch {
+	case r.BlocksUnreadable:
+		return textUnreadable
+	case r.Text == "":
+		return textEmpty
+	}
+	return r.Text
+}
 
 func cmdScheduledMessages(args []string) error {
 	var cfg config.Config
@@ -93,15 +115,36 @@ func cmdScheduledMessages(args []string) error {
 	if sess.Auth != nil {
 		self = sess.Auth.UserID
 	}
+	warnScheduled(os.Stderr, posts, time.Now())
 	rows := labelScheduled(ctx, selectScheduled(posts, match), sess.Client.ChannelInfo, self, os.Stderr)
 	return finishList(cfg.JSON, rows, func() string { return scheduledColumns.Render(rows, cols, !noHeader) }, after)
 }
 
+// warnScheduled は予約投稿の一覧について stderr へ知らせる: 本文（blocks）を読めなかった件数と、時刻を過ぎても送られていない予約の数。
+// now は今の時刻（テストでは決まった時刻を渡す）。
+//
+// 時刻を過ぎた予約は、表と -json の形を変えずに件数だけを知らせる（ユーザー決定 2026-12-15。issue 009）。
+// 本文が空の予約は送られず、時刻を過ぎても送信済みにならずに残った（2026-12-15 ubiregi で実測）。
+func warnScheduled(w io.Writer, posts []slack.ScheduledMessage, now time.Time) {
+	warnUnreadableBlocks(w, posts, func(p slack.ScheduledMessage) bool { return p.BlocksUnreadable },
+		"表では"+textUnreadable+"と出します。-json では blocks_unreadable: true が付きます")
+	overdue := map[string]bool{} // 宛先ごとの行ではなく、予約（ID）で数える
+	for _, p := range posts {
+		if p.Time < now.Unix() {
+			overdue[p.ID] = true
+		}
+	}
+	if n := len(overdue); n > 0 {
+		fmt.Fprintf(w, "警告: 時刻を過ぎても送られていない予約が %d 件あります（本文が空の予約は送られずに残ることがあります。Slack の画面の「予約済み」で確かめてください）\n", n)
+	}
+}
+
 // selectScheduled は本文の部分一致で絞り、投稿される日時の古い順に並べる。
+// 本文（blocks）を読めなかった予約は照合できないので、-match でも落とさずに残す（黙って一覧から消えないように）。
 func selectScheduled(posts []slack.ScheduledMessage, match string) []slack.ScheduledMessage {
 	var out []slack.ScheduledMessage
 	for _, p := range posts {
-		if containsFold(p.Text, match) {
+		if p.BlocksUnreadable || containsFold(p.Text, match) {
 			out = append(out, p)
 		}
 	}
@@ -130,6 +173,7 @@ func labelScheduled(ctx context.Context, posts []slack.ScheduledMessage, info fu
 	return rows
 }
 
+// `#` を付ける規則は columns.go（messageColumns の channel 列・channelColumns の name 列）にもあり、まとめていない（issue 010）。
 func channelLabel(ctx context.Context, id string, info func(context.Context, string) (*slack.Channel, error), self string, w io.Writer) string {
 	if id == "" {
 		fmt.Fprintln(w, "警告: 宛先の無い予約投稿があります（宛先を空で出します）")

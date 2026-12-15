@@ -137,15 +137,53 @@ func TestMessageJSONShape(t *testing.T) {
 }
 
 // blocks が配列でない・無い bot の発言でも、ページ全体の解析を落とさず text を使う。
+// blocks を読めなかったときだけ BlocksUnreadable を立てる（無い・null は読めたものとして扱う。issue 009）。
 func TestBotMessageWithoutUsableBlocks(t *testing.T) {
-	for _, in := range []string{
-		`{"bot_id":"B1","text":"本文"}`,
-		`{"bot_id":"B1","text":"本文","blocks":null}`,
-		`{"bot_id":"B1","text":"本文","blocks":"壊れた値"}`,
+	for _, tc := range []struct {
+		in         string
+		unreadable bool
+	}{
+		{`{"bot_id":"B1","text":"本文"}`, false},
+		{`{"bot_id":"B1","text":"本文","blocks":null}`, false},
+		{`{"bot_id":"B1","text":"本文","blocks":"壊れた値"}`, true},
+		{`{"bot_id":"B1","text":"本文","blocks":{"type":"rich_text"}}`, true},
+		{`{"bot_id":"B1","text":"本文","blocks":[{"type":1}]}`, true},
 	} {
-		m := decodeMessage(t, in)
+		m := decodeMessage(t, tc.in)
 		if m.FullText() != "本文" {
-			t.Errorf("%s: FullText = %q", in, m.FullText())
+			t.Errorf("%s: FullText = %q", tc.in, m.FullText())
+		}
+		if m.BlocksUnreadable != tc.unreadable {
+			t.Errorf("%s: BlocksUnreadable = %v, want %v", tc.in, m.BlocksUnreadable, tc.unreadable)
+		}
+	}
+}
+
+// 人の発言の blocks は組み立てないので、形が違っても読めなかったことにしない。
+func TestHumanMessageBlocksNeverUnreadable(t *testing.T) {
+	if m := decodeMessage(t, `{"user":"U1","text":"本文","blocks":"壊れた値"}`); m.BlocksUnreadable {
+		t.Errorf("人の発言で BlocksUnreadable が立った: %+v", m)
+	}
+}
+
+// -json の blocks_unreadable は読めなかったときだけ出す（読めた発言の -json の形を変えない）。
+func TestMessageJSONBlocksUnreadable(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want bool
+	}{
+		{botReply, false},
+		{`{"bot_id":"B1","text":"本文","blocks":"壊れた値"}`, true},
+	} {
+		out, err := json.Marshal(decodeMessage(t, tc.in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(out), `"blocks_unreadable":true`); got != tc.want {
+			t.Errorf("blocks_unreadable の有無が違う (want %v): %s", tc.want, out)
+		}
+		if !tc.want && strings.Contains(string(out), "blocks_unreadable") {
+			t.Errorf("読めた発言に blocks_unreadable を出している: %s", out)
 		}
 	}
 }

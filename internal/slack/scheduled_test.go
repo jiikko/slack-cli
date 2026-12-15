@@ -2,8 +2,10 @@ package slack
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -62,5 +64,48 @@ func TestScheduledMessagesReportsHasMore(t *testing.T) {
 	}
 	if len(got) != 1 {
 		t.Errorf("取れた分を返していない: %v", got)
+	}
+}
+
+// 読めない blocks と、読めて本文が空の blocks を分ける（どちらも Text は空。issue 009）。
+// 空の方は 2026-12-15 に ubiregi で実測した形（デスクトップアプリが下書きを空で上書きした予約）。
+func TestScheduledMessagesSeparatesUnreadableFromEmpty(t *testing.T) {
+	c, _ := draftsSession(t, `{"ok":true,"has_more":false,"drafts":[
+ {"id":"DrEMPTY","date_scheduled":1797292800,"blocks":[{"type":"rich_text","block_id":"+tQYB","elements":[]}],"destinations":[{"channel_id":"D0SELF"}]},
+ {"id":"DrBROKEN","date_scheduled":1797292900,"blocks":{"type":"rich_text"},"destinations":[{"channel_id":"D0SELF"},{"channel_id":"C0TWO"}]},
+ {"id":"DrNOBLOCKS","date_scheduled":1797293000,"destinations":[{"channel_id":"D0SELF"}]}
+]}`)
+	got, err := c.ScheduledMessages(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ScheduledMessage{
+		{ID: "DrEMPTY", Channel: "D0SELF", Time: 1797292800},
+		{ID: "DrBROKEN", Channel: "D0SELF", Time: 1797292900, BlocksUnreadable: true},
+		{ID: "DrBROKEN", Channel: "C0TWO", Time: 1797292900, BlocksUnreadable: true},
+		{ID: "DrNOBLOCKS", Channel: "D0SELF", Time: 1797293000},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("ScheduledMessages =\n %+v\nwant\n %+v", got, want)
+	}
+}
+
+// -json の blocks_unreadable は読めなかった予約にだけ出す（読めた予約の -json の形を変えない）。
+func TestScheduledMessageJSONBlocksUnreadable(t *testing.T) {
+	for _, tc := range []struct {
+		in   ScheduledMessage
+		want bool
+	}{
+		{ScheduledMessage{ID: "DrOK", Text: "本文"}, false},
+		{ScheduledMessage{ID: "DrEMPTY"}, false},
+		{ScheduledMessage{ID: "DrBROKEN", BlocksUnreadable: true}, true},
+	} {
+		out, err := json.Marshal(tc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(out), "blocks_unreadable"); got != tc.want {
+			t.Errorf("%s: blocks_unreadable の有無が違う (want %v): %s", tc.in.ID, tc.want, out)
+		}
 	}
 }

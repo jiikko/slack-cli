@@ -19,6 +19,9 @@ type ScheduledMessage struct {
 	// Time は投稿される UNIX 時刻
 	Time int64  `json:"time"`
 	Text string `json:"text"`
+	// BlocksUnreadable は本文の blocks を読めなかったこと（Text は空）。読めて本文が空の予約（Text が空で、この欄は false）と分ける。
+	// 読めたときは omitempty で欄を出さない。
+	BlocksUnreadable bool `json:"blocks_unreadable,omitempty"`
 }
 
 // draft は drafts.list の 1 件（使う欄だけ）。本文は text ではなく blocks に入っている（2026-12-14 実測）。
@@ -56,13 +59,16 @@ func (c *Client) ScheduledMessages(ctx context.Context) ([]ScheduledMessage, err
 		if !d.scheduled() {
 			continue
 		}
-		text := renderBlocks(d.Blocks)
+		text, ok := renderBlocks(d.Blocks)
+		base := ScheduledMessage{ID: d.ID, Time: d.DateScheduled, Text: text, BlocksUnreadable: !ok}
 		if len(d.Destinations) == 0 {
 			// 宛先の無い予約は来ないはずだが、落とすと予約が見えなくなるので宛先を空にして出す
-			out = append(out, ScheduledMessage{ID: d.ID, Time: d.DateScheduled, Text: text})
+			out = append(out, base)
 		}
 		for _, dst := range d.Destinations {
-			out = append(out, ScheduledMessage{ID: d.ID, Channel: dst.ChannelID, ThreadTs: dst.ThreadTs, Time: d.DateScheduled, Text: text})
+			m := base
+			m.Channel, m.ThreadTs = dst.ChannelID, dst.ThreadTs
+			out = append(out, m)
 		}
 	}
 	if resp.HasMore {

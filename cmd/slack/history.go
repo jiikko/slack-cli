@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 
 	"github.com/jiikko/slack-cli/internal/config"
 )
@@ -96,6 +97,7 @@ func cmdHistory(args []string) error {
 	if err != nil {
 		return err
 	}
+	warnUnreadableMessages(os.Stderr, msgs)
 
 	return finishList(cfg.JSON, msgs, func() string { return messageColumns.Render(msgs, cols, !noHeader) }, after)
 }
@@ -143,6 +145,7 @@ func cmdThread(args []string) error {
 	if err != nil {
 		return err
 	}
+	warnUnreadableMessages(os.Stderr, msgs)
 
 	return finishList(cfg.JSON, msgs, func() string { return messageColumns.Render(msgs, cols, !noHeader) }, after)
 }
