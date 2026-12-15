@@ -48,13 +48,13 @@
 
 ## 受け入れ条件
 
-- [ ] `history` / `thread` の `-json` に `files` が出る（添付の無い発言には欄が無い）。出す欄は上の「現状」の 11 個
-- [ ] TSV で `-c` に `files` を足すと列が出る（`-c` を指定しないときの列には入れない）。`search` は実測で入るなら選べ、入らないなら reactions と同じく選べない
-- [ ] `slack file <ID>` で落とせる。大きさが `size` と一致しなければ失敗にして、書きかけを残さない
-- [ ] `files.slack.com` 以外・別のチームの ID・別のファイル ID の URL には、資格情報を送らずに止める（テストで固定）
-- [ ] HTTP を発行する場所は `do` とファイルを落とす関数の 2 か所だけ（`wiring_test.go`）
-- [ ] 名前の無害化・上書きしない・`-o -` をテストで固定
-- [ ] help・README（コマンドの表・安全のための制約・使える API の一覧）を更新する
+- [x] `history` / `thread` の `-json` に `files` が出る（添付の無い発言には欄が無い）。出す欄は上の「現状」の 11 個
+- [x] TSV で `-c` に `files` を足すと列が出る（`-c` を指定しないときの列には入れない）。`search` は実測で入るなら選べ、入らないなら reactions と同じく選べない
+- [x] `slack file <ID>` で落とせる。大きさが `size` と一致しなければ失敗にして、書きかけを残さない
+- [x] `files.slack.com` 以外・別のチームの ID・別のファイル ID の URL には、資格情報を送らずに止める（テストで固定）
+- [x] HTTP を発行する場所は `do` とファイルを落とす関数の 2 か所だけ（`wiring_test.go`）
+- [x] 名前の無害化・上書きしない・`-o -` をテストで固定
+- [x] help・README（コマンドの表・安全のための制約・使える API の一覧）を更新する
 
 ## 進捗
 
@@ -86,3 +86,17 @@
   help に「git の作業ツリーの中では -o で外を指す」を足した。ライブラリの後片付けの一覧に任意のパスを登録できるようになったら再評価する
 - 2026-12-09 実物で確認: `slack thread -c ts,files` で添付の名前と ID が出た。`slack file -o <dir>/ <ID>` で PNG（56531 バイト、権限 0600）を落とせ、
   同じコマンドをもう一度打つと「既にあります」で rc=2（Slack に問い合わせる前に止まる）。`.part` は残らなかった
+
+## 完了の記録
+
+- 完了の commit: `feat(files): 発言の添付ファイルを出し、slack file で落とせるようにする`（後から `docs(file): シグナル処理を採らない理由の出典に issue 番号を書く`）
+- 受け入れ条件を 2026-12-15 に main の実装と照らした:
+  - `files` の欄: `internal/slack/types.go` の `Message.Files`（`omitempty`）と `File` の 11 個の欄
+  - TSV の列: `cmd/slack/columns.go` の `messageColumns` の `files` 列（指定しないときの列 `datetime,channel,user,text` には無い）。`searchColumns` は `reactions` だけを外すので、search でも選べる
+  - 大きさ: `internal/slack/client.go` の `fetchFile` が Content-Length と `size` の食い違いで止め、`cmd/slack/file.go` の `downloadToPath` が一時ファイルを消す（`TestDownloadToPath`）
+  - 資格情報を送らずに止める: `internal/slack/file_test.go` の `TestFileDownloadURL`・`TestDownloadFileRejectsBeforeSending`・`TestFileInfoRejectsOtherFile`
+  - HTTP を発行する場所: `internal/slack/wiring_test.go` の `TestOnlyDoIssuesHTTPRequests`（`do` と `fetchFile` だけ）
+  - 名前の無害化・上書きしない・`-o -`: `cmd/slack/file_test.go` の `TestDisplayName`・`TestDefaultFileName`・`TestDownloadToPathDoesNotOverwrite`・`TestFileRefusesExistingTargetBeforeConnecting`・`TestIsTerminalInfo`、
+    `internal/slack/file_test.go` の `TestDownloadFileRejectsBadResponses`（確かめる前に 1 バイトも書かない）。
+    `-o -` で stdout に中身が流れることそのものを通しで確かめるテストは無い（端末なら止める判定と、書き始める前の確認を固めている）
+  - help・README: `cmd/slack/file.go` の `fileHelp`、README のコマンドの表（`files.info` の列を含む）と「安全のための制約」の 1.（files.slack.com の例外）
