@@ -130,6 +130,12 @@ MUTATIONS = [
     ('打ち切り・途中失敗を振り分けず取得分ごと捨てる（scheduled-messages）', 'cmd/slack/scheduled_messages.go', '\tafter, err := splitListErr(err)', '\tvar after error', './cmd/slack/', 'TestListCommandsHandleTruncation'),
     ('コマンドが finishList に after を渡さない（scheduled-messages）', 'cmd/slack/scheduled_messages.go', '\treturn finishList(cfg.JSON, rows, func() string { return scheduledColumns.Render(rows, cols, !noHeader) }, after)', '\t_ = after\n\treturn finishList(cfg.JSON, rows, func() string { return scheduledColumns.Render(rows, cols, !noHeader) }, nil)', './cmd/slack/', 'TestListCommandsHandleTruncation'),
     ('scheduled-messages がローカル設定を検査せずに接続する', 'cmd/slack/scheduled_messages.go', '\tif done, err := parseArgs(fs, scheduledHelp, args); err != nil || done {', '\tif err := fs.Parse(args); err != nil {', './cmd/slack/', 'TestLocalConfigGuardsAreWired'),
+    # 全コマンドに掛けている検査の一覧は、main の振り分けと openSession の呼び出しから数えた対象と突き合わせる（cmd/slack/command_coverage_test.go）。
+    ('root の help の検査の一覧からコマンドを外す', 'cmd/slack/help_layout_test.go', '"users", "scheduled-messages", "whoami"', '"users", "whoami"', './cmd/slack/', 'TestCommandListsCoverDispatch'),
+    ('打ち切りの検査の一覧からコマンドを外す', 'cmd/slack/truncation_test.go', '\t"cmdScheduledMessages": "scheduled_messages.go",\n', '', './cmd/slack/', 'TestCommandListsCoverDispatch'),
+    ('打ち切りの検査の対象外の一覧からコマンドを外す', 'cmd/slack/command_coverage_test.go', '\t"cmdFile":   "ファイルを 1 つ落とす（一覧ではない）",\n', '', './cmd/slack/', 'TestCommandListsCoverDispatch'),
+    ('接続の前の検査の一覧から openSession を呼ぶ関数を外す', 'cmd/slack/config_write_test.go', ', "file.go": {"cmdFile"},', ',', './cmd/slack/', 'TestCommandListsCoverDispatch'),
+    ('どの一覧にも入れずにサブコマンドを足す', 'cmd/slack/main.go', '\tcase "setup":\n', '\tcase "setup2":\n\t\terr = cmdSetup(args)\n\tcase "setup":\n', './cmd/slack/', 'TestCommandListsCoverDispatch'),
     ('予約投稿の日時を端末の時間帯で出す', 'cmd/slack/jst.go', '\tt = t.In(jst)\n', '\tt = t.In(time.Local)\n', './cmd/slack/', 'TestScheduledDatetimeIsJST'),
     ('root の help に説明の行を書き足す', 'cmd/slack/main.go', 'はじめて使うとき:  slack setup\n', 'はじめて使うとき:  slack setup\n補足の 1 行\n', './cmd/slack/', 'TestTopUsageIsSummaryOnly'),
 ]

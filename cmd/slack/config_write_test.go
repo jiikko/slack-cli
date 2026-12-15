@@ -288,6 +288,14 @@ func callsIn(t *testing.T, file, fn string) []callSite {
 	return out
 }
 
+// sessionCommands は Slack に接続する（openSession を呼ぶ）関数（ファイル → 関数名）。
+// openSession を呼ぶ関数との突き合わせは TestCommandListsCoverDispatch。
+var sessionCommands = map[string][]string{
+	"search.go": {"cmdSearch"}, "channels.go": {"cmdChannels"}, "history.go": {"cmdHistory", "cmdThread"},
+	"users.go": {"cmdUsers"}, "whoami.go": {"cmdWhoami"}, "setup.go": {"cmdSetup"}, "config_cmd.go": {"configInit"},
+	"scheduled_messages.go": {"cmdScheduledMessages"}, "file.go": {"cmdFile"},
+}
+
 // 🚨 守りが「呼ばれている」「結果で抜けている」「使われる前（または解析の後）に呼ばれている」ことを固定する。
 // ヘルパーの単体テストは配線を守らない（呼び出しを消しても、結果を捨てても、後ろへ動かしても緑のまま）。
 func TestLocalConfigGuardsAreWired(t *testing.T) {
@@ -311,11 +319,7 @@ func TestLocalConfigGuardsAreWired(t *testing.T) {
 		{file: "setup.go", fn: "cmdSetup", guard: "ignoreLocalDefaults", before: "openSession"},
 	}
 	// Slack に問い合わせるコマンドは、parseArgs（= ローカル設定の検査）を通ってから接続する。
-	for file, fns := range map[string][]string{
-		"search.go": {"cmdSearch"}, "channels.go": {"cmdChannels"}, "history.go": {"cmdHistory", "cmdThread"},
-		"users.go": {"cmdUsers"}, "whoami.go": {"cmdWhoami"}, "setup.go": {"cmdSetup"}, "config_cmd.go": {"configInit"},
-		"scheduled_messages.go": {"cmdScheduledMessages"},
-	} {
+	for file, fns := range sessionCommands {
 		for _, fn := range fns {
 			rules = append(rules, rule{file: file, fn: fn, guard: "parseArgs", mustGuard: true, before: "openSession"})
 		}

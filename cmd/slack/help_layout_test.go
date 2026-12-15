@@ -11,8 +11,11 @@ var subcommandLine = regexp.MustCompile(`^  [a-z][a-z-]* {2,}\S`)
 
 // root の help は概要とサブコマンドの一覧だけにし、詳細（共通オプション・終了コード・安全のための制約）は各サブコマンドの help に置くこと。
 // root に詳細を書き足すと、サブコマンドの help と二重になって片方だけ直る。
+// topUsageSubcommands は root の help に並べるサブコマンド。main の振り分けとの突き合わせは TestCommandListsCoverDispatch。
+var topUsageSubcommands = []string{"search", "channels", "history", "thread", "file", "users", "scheduled-messages", "whoami", "config", "setup", "help"}
+
 func TestTopUsageIsSummaryOnly(t *testing.T) {
-	for _, sub := range []string{"search", "channels", "history", "thread", "file", "users", "scheduled-messages", "whoami", "config", "setup", "help"} {
+	for _, sub := range topUsageSubcommands {
 		if !strings.Contains(topUsage, "\n  "+sub+" ") {
 			t.Errorf("root の help にサブコマンド %q が無い", sub)
 		}

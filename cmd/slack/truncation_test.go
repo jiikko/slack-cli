@@ -64,6 +64,15 @@ func TestFinishListRendersThenReturnsAfter(t *testing.T) {
 	}
 }
 
+// listCommands は一覧を取るコマンド（関数名 → ファイル）。main の振り分けとの突き合わせは TestCommandListsCoverDispatch。
+var listCommands = map[string]string{
+	"cmdHistory":           "history.go",
+	"cmdThread":            "history.go",
+	"cmdChannels":          "channels.go",
+	"cmdUsers":             "users.go",
+	"cmdScheduledMessages": "scheduled_messages.go",
+}
+
 // 🚨 一覧を取る各コマンドは、取得のエラーを splitListErr で振り分け、finishList で出力すること。
 //
 // `if err != nil { return err }` のままだと、打ち切り・途中失敗のときに取得できた分まで捨てる
@@ -72,15 +81,8 @@ func TestFinishListRendersThenReturnsAfter(t *testing.T) {
 // 脅威モデル: うっかり（新しいコマンドの追加・整理で素の return err に戻る）を止める。
 // 意図的な迂回（別名の関数で包む等）は検出しない。
 func TestListCommandsHandleTruncation(t *testing.T) {
-	want := map[string]string{
-		"cmdHistory":           "history.go",
-		"cmdThread":            "history.go",
-		"cmdChannels":          "channels.go",
-		"cmdUsers":             "users.go",
-		"cmdScheduledMessages": "scheduled_messages.go",
-	}
 	fset := token.NewFileSet()
-	for fn, file := range want {
+	for fn, file := range listCommands {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
